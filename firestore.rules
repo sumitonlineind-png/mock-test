@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function owns(uid) { return signedIn() && request.auth.uid == uid; }
+    // Admins are listed in /admins/{uid}. Nobody can edit that list from the app.
+    function isAdmin() { return signedIn() && exists(/databases/$(db)/documents/admins/$(request.auth.uid)); }
+
+    function validUser(d) {
+      return d.keys().hasOnly(['name', 'email', 'cls', 'city', 'createdAt'])
+        && d.keys().hasAll(['name', 'cls', 'city', 'createdAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.cls in ['6', '7', '8', '9', '10', '11', '12']
+        && d.city is string && d.city.size() >= 2 && d.city.size() <= 60
+        && (!('email' in d) || d.email == request.auth.token.email);
+    }
+
+    function validTest(d) {
+      return d.keys().hasOnly(['title', 'subject', 'exam', 'cls', 'dur', 'pos', 'neg', 'pub', 'qs', 'updatedAt'])
+        && d.keys().hasAll(['title', 'subject', 'exam', 'cls', 'dur', 'pos', 'neg', 'pub', 'qs'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 120
+        && d.subject is string && d.subject.size() <= 40
+        && d.exam in ['Super 100', 'Mission Buniyaad']
+        && d.cls is string && d.cls.size() <= 3
+        && d.dur is number && d.dur >= 1 && d.dur <= 300
+        && d.pos is number && d.pos >= 0 && d.pos <= 20
+        && d.neg is number && d.neg >= 0 && d.neg <= 20
+        && d.pub is bool
+        && d.qs is list && d.qs.size() >= 1 && d.qs.size() <= 200;
+    }
+
+    function validCatalog(d) {
+      return d.keys().hasOnly(['title', 'subject', 'exam', 'cls', 'dur', 'pos', 'neg', 'qn', 'pub'])
+        && d.title is string && d.title.size() <= 120
+        && d.qn is int && d.qn >= 1 && d.qn <= 200
+        && d.pub is bool;
+    }
+
+    // A student can only save an attempt for a published test, with numbers that match the test's marking scheme.
+    function validAttempt(d) {
+      let t = get(/databases/$(db)/documents/tests/$(d.tid)).data;
+      return d.keys().hasOnly(['tid', 'uid', 'name', 'cls', 'city', 'c', 'w', 's', 'tot', 'max', 'score', 'secs', 'date', 'ans', 'createdAt'])
+        && d.keys().hasAll(['tid', 'uid', 'name', 'cls', 'city', 'c', 'w', 's', 'tot', 'max', 'score', 'secs', 'date', 'ans', 'createdAt'])
+        && d.uid == request.auth.uid
+        && d.tid is string && t.pub == true
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.cls is string && d.cls.size() <= 3
+        && d.city is string && d.city.size() <= 60
+        && d.c is int && d.w is int && d.s is int && d.c >= 0 && d.w >= 0 && d.s >= 0
+        && d.tot is int && d.tot == t.qs.size() && d.c + d.w + d.s == d.tot
+        && d.max == d.tot * t.pos
+        && d.score == d.c * t.pos - d.w * t.neg
+        && d.secs is int && d.secs >= 0 && d.secs <= 86400
+        && d.date is number
+        && d.ans is list && d.ans.size() == d.tot
+        && d.createdAt == request.time;
+    }
+
+    match /admins/{uid} {
+      allow read: if owns(uid);
+      allow write: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if owns(uid) || isAdmin();
+      allow create: if owns(uid) && validUser(request.resource.data) && request.resource.data.createdAt == request.time;
+      allow update: if owns(uid) && validUser(request.resource.data) && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    // Public list of tests (no questions, no answers) shown on the home page before sign-in.
+    match /catalog/{id} {
+      allow read: if resource.data.pub == true || isAdmin();
+      allow write: if isAdmin() && (request.method == 'delete' || validCatalog(request.resource.data));
+    }
+
+    // Full tests with questions and answers: signed-in users, published tests only.
+    match /tests/{id} {
+      allow read: if signedIn() && (resource.data.pub == true || isAdmin());
+      allow create, update: if isAdmin() && validTest(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /attempts/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if owns(request.resource.data.uid) && validAttempt(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
