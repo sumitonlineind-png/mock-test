@@ -203,7 +203,7 @@ const HI = /^\s*HI\s*:\s*(.*)$/i;
 const OPT = /^\s*([A-Da-d])\s*[).:]\s*(.*)$/;
 const EXP = /^\s*Explanation\s*:\s*(.*)$/i;
 
-export function parseQuestionText(raw) {
+function parseQuestionText(raw) {
   const text = String(raw).normalize('NFC').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const items = [], errors = [], seen = new Set();
   let cur = null, field = null;
@@ -267,7 +267,7 @@ async function loadPdfJs() {
   });
   window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS.replace('pdf.min.js', 'pdf.worker.min.js');
 }
-export async function pdfToText(file) {
+async function pdfToText(file) {
   await loadPdfJs();
   const doc = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
   let out = '';
@@ -280,7 +280,7 @@ export async function pdfToText(file) {
 }
 
 // Reads a .txt file or a PDF and returns { items, errors }.
-export async function readImportFile(file) {
+async function readImportFile(file) {
   const text = /\.pdf$/i.test(file.name) ? await pdfToText(file) : await file.text();
   return parseQuestionText(text);
 }
@@ -293,7 +293,7 @@ const el = (tag, cls, txt) => {
 };
 
 // Shows the preview. onSave receives the valid questions only.
-export function openImportPreview({ items, errors }, onSave) {
+function openImportPreview({ items, errors }, onSave) {
   const ov = el('div', 'ov'), box = el('div', 'mb');
   box.style.maxWidth = '680px';
   box.style.maxHeight = '88vh';
