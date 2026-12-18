@@ -120,8 +120,8 @@ function openStart(id){const t=DB.tests.find(x=>x.id===id);RUN={pre:t};go("test"
 function instr(t){return `<div class="tb"><h3>${esc(t.title)}</h3><button class="btn o sm" onclick="RUN=null;go('dashboard');render()">Exit</button></div><div class="card" style="max-width:640px;margin:20px auto"><div class="pvl">INSTRUCTIONS</div><h2 class="big" style="margin:6px 0 10px">${esc(t.title)}</h2><ul style="padding-left:20px;color:var(--mut)"><li>Duration: <b style="color:var(--ink)">${t.dur} minutes</b> · ${t.qs.length} questions · ${t.qs.length*t.pos} marks.</li><li>Each correct answer gives <b style="color:var(--ink)">+${t.pos}</b>; each wrong answer <b style="color:var(--ink)">−${t.neg}</b>. Skipped questions score 0.</li><li>Use <b style="color:var(--ink)">Mark for review</b> to come back later.</li><li>The test submits automatically when time ends.</li></ul><button class="btn p full" onclick="begin('${t.id}')">Start test</button></div>`}
 function begin(id){const t=DB.tests.find(x=>x.id===id);clearInterval(RUN&&RUN.iv);RUN={t,i:0,ans:t.qs.map(()=>-1),mark:t.qs.map(()=>false),start:Date.now(),end:Date.now()+t.dur*6e4};render();RUN.iv=setInterval(tick,500)}
 function tick(){const el=$("#tm");if(!RUN||!RUN.t||!el)return;const s=Math.max(0,Math.ceil((RUN.end-Date.now())/1e3));el.textContent=mmss(s);el.classList.toggle("low",s<60);if(s<=0&&!RUN.expired&&!RUN.sub)submitTest(true)}
-function test(){if(RUN.pre)return instr(RUN.pre);const{t,i,ans,mark}=RUN,q=t.qs[i],n=ans.filter(a=>a>=0).length;
- return `<div class="tb"><h3>${esc(t.title)}</h3><div style="display:flex;gap:10px;align-items:center"><span class="pill" id="tm">--:--</span><button class="btn sm" onclick="confirmSubmit()">Submit</button></div></div><div class="run"><div class="card"><div class="qh"><span>QUESTION ${i+1} OF ${t.qs.length}</span><span>+${t.pos} / −${t.neg}</span></div><div class="qtext">${esc(q.q)}</div>${q.o.map((o,j)=>`<button class="opt ${ans[i]===j?"sel":""}" onclick="pick(${j})"><b>${"ABCD"[j]}</b>${esc(o)}</button>`).join("")}
+function test(){if(RUN.pre)return instr(RUN.pre);const{t,i,ans,mark}=RUN,q=t.qs[i];
+ return `<div class="tb"><h3>${esc(t.title)}</h3><div style="display:flex;gap:10px;align-items:center"><span class="pill" id="tm">--:--</span><button class="btn sm" onclick="confirmSubmit()">Submit</button></div></div><div class="run"><div class="card"><div class="qh"><span>QUESTION ${i+1} OF ${t.qs.length}</span><span>+${t.pos} / −${t.neg}</span></div><div class="qtext">${esc(q.q)}</div>${q.hi?`<div class="qhi">${esc(q.hi)}</div>`:""}${q.o.map((o,j)=>`<button class="opt ${ans[i]===j?"sel":""}" onclick="pick(${j})"><b>${"ABCD"[j]}</b>${esc(o)}</button>`).join("")}
  <div class="cta" style="justify-content:space-between"><button class="btn o" onclick="nav2(-1)" ${i?"":"disabled"}>Previous</button><div class="cta" style="margin:0"><button class="btn o" onclick="RUN.mark[${i}]=!RUN.mark[${i}];render()">${mark[i]?"Unmark review":"Mark for review"}</button><button class="btn o" onclick="pick(-1)">Clear</button>${i<t.qs.length-1?`<button class="btn" onclick="nav2(1)">Save &amp; next →</button>`:`<button class="btn p" onclick="confirmSubmit()">Finish</button>`}</div></div></div>
  <div class="card"><h3 style="font-size:16px;margin:0">Question palette</h3><div class="pal">${t.qs.map((_,k)=>`<button class="${mark[k]?"rev":ans[k]>=0?"ans":""} ${k===i?"cur":""}" onclick="RUN.i=${k};render()">${k+1}</button>`).join("")}</div><div class="lg"><span><i style="background:var(--g)"></i>Answered</span><span><i style="background:var(--amb)"></i>Marked for review</span><span><i style="background:var(--card);border:1.5px solid var(--line)"></i>Not answered</span></div></div></div>`}
 function pick(j){RUN.ans[RUN.i]=j;render()}function nav2(d){RUN.i+=d;render()}
@@ -134,7 +134,7 @@ async function submitTest(auto){if(!RUN||!RUN.t||RUN.sub)return;RUN.sub=true;con
 function result(){const a=DB.attempts.find(x=>x.id===LAST),p=Math.max(0,Math.round(a.score/a.max*100));
  setTimeout(()=>{const f=document.querySelector(".fg");if(f)f.style.strokeDashoffset=339.3*(1-p/100)},150);
  return `<div class="tb"><h3>${esc(tname(a.tid))}</h3><a class="btn o sm" href="#dashboard">Back to tests</a></div><div class="card" style="text-align:center"><h2 class="big" style="margin-top:0">${p>=70?"Great work!":p>=40?"Good effort!":"Keep practising!"}</h2><div class="ring"><svg width="180" height="180" viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="54"/><circle class="fg" cx="60" cy="60" r="54"/></svg><div>${a.score}<small>out of ${a.max}</small></div></div><div class="stats"><div class="card stat"><b style="color:var(--ok)" data-n="${a.c}">0</b><span>Correct</span></div><div class="card stat"><b style="color:var(--bad)" data-n="${a.w}">0</b><span>Wrong</span></div><div class="card stat"><b data-n="${a.s}">0</b><span>Skipped</span></div><div class="card stat"><b>${mmss(a.secs||0)}</b><span>Time taken</span></div></div></div>
- <h2 class="big" style="margin-top:34px">Review your answers</h2>${qsOf(a).map((q,i)=>`<div class="card" style="margin-bottom:12px"><div class="qh"><span>QUESTION ${i+1}</span></div><div class="qtext" style="font-size:19px">${esc(q.q)}</div>${q.o.map((o,j)=>`<div class="opt ${j===q.a?"right":j===a.ans[i]?"wrong":""}"><b>${"ABCD"[j]}</b>${esc(o)}${j===q.a?" ✓":j===a.ans[i]?" (your answer)":""}</div>`).join("")}</div>`).join("")}`}
+ <h2 class="big" style="margin-top:34px">Review your answers</h2>${qsOf(a).map((q,i)=>`<div class="card" style="margin-bottom:12px"><div class="qh"><span>QUESTION ${i+1}</span></div><div class="qtext" style="font-size:19px">${esc(q.q)}</div>${q.hi?`<div class="qhi">${esc(q.hi)}</div>`:""}${q.o.map((o,j)=>`<div class="opt ${j===q.a?"right":j===a.ans[i]?"wrong":""}"><b>${"ABCD"[j]}</b>${esc(o)}${j===q.a?" ✓":j===a.ans[i]?" (your answer)":""}</div>`).join("")}${q.e?`<div class="expl"><b>Explanation:</b> ${esc(q.e)}</div>`:""}</div>`).join("")}`}
 
 /* ADMIN */
 function admin(){const tabs=[["overview","Overview"],["tests","Tests"],["students","Students"],["results","Results"]];if(AT==="edit"&&!ED)AT="tests";
@@ -143,194 +143,4 @@ function admin(){const tabs=[["overview","Overview"],["tests","Tests"],["student
   b=`<div class="hd"><h2>Overview</h2><button class="btn p" onclick="newTest()">+ Create test</button></div><div class="stats"><div class="card stat"><small>STUDENTS</small><b data-n="${students().length}">0</b><span>registered</span></div><div class="card stat"><small>TESTS</small><b data-n="${pubTests().length}">0</b><span>published</span></div><div class="card stat"><small>ATTEMPTS</small><b data-n="${DB.attempts.length}">0</b><span>all time</span></div><div class="card stat"><small>AVG ACCURACY</small><b data-n="${av}" data-s="%">0</b><span>across attempts</span></div></div><div class="sec" style="margin-top:26px"><i></i>RECENT ATTEMPTS</div>${resTable(at)}`}
  if(AT==="tests")b=`<div class="hd"><h2>Tests</h2><button class="btn p" onclick="newTest()">+ Create test</button></div><div class="tw" style="margin-top:14px"><table><thead><tr><th>TITLE</th><th>SUBJECT</th><th>EXAM</th><th>QS</th><th>TIME</th><th>MARKS</th><th>STATUS</th><th></th></tr></thead><tbody>${DB.tests.map(t=>`<tr><td><b>${esc(t.title)}</b></td><td>${esc(t.subject)}</td><td>${esc(t.exam)}</td><td>${t.qs.length}</td><td>${t.dur} min</td><td>+${t.pos} / −${t.neg}</td><td><button class="btn sm ${t.pub?"p":"o"}" onclick="togglePub('${t.id}')">${t.pub?"Published":"Draft"}</button></td><td><button class="btn o sm" onclick="editTest('${t.id}')">Edit</button> <button class="btn bad sm" onclick="delTest('${t.id}')">Delete</button></td></tr>`).join("")||'<tr><td colspan="8" class="empty">No tests yet. Create your first one.</td></tr>'}</tbody></table></div>`;
  if(AT==="edit")b=editor();
- if(AT==="students")b=`<div class="hd"><h2>Students</h2></div><div class="tw" style="margin-top:14px"><table><thead><tr><th>NAME</th><th>EMAIL</th><th>CLASS</th><th>CITY</th><th>TESTS TAKEN</th><th>AVG ACCURACY</th></tr></thead><tbody>${students().map(u=>{const a=DB.attempts.filter(x=>x.uid===u.uid);return`<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td>${esc(u.cls||"–")}</td><td>${esc(u.city||"–")}</td><td>${a.length}</td><td>${a.length?Math.round(a.reduce((s,x)=>s+acc(x),0)/a.length)+"%":"–"}</td></tr>`}).join("")||'<tr><td colspan="6" class="empty">No students yet.</td></tr>'}</tbody></table></div>`;
- if(AT==="results"){const at=DB.attempts.filter(a=>RF==="all"||a.tid===RF).sort((a,b)=>b.date-a.date);b=`<div class="hd"><h2>Results</h2><div class="cta" style="margin:0"><select style="width:auto" onchange="RF=this.value;render()"><option value="all">All tests</option>${DB.tests.map(t=>`<option value="${t.id}" ${RF===t.id?"selected":""}>${esc(t.title)}</option>`).join("")}</select><button class="btn o" onclick="exportCSV()">Export CSV</button></div></div><div style="margin-top:14px">${resTable(at)}</div>`}
- return `<section class="hero" style="padding:48px"><h1 style="font-size:clamp(32px,5vw,50px)">Admin panel</h1><p style="margin:0">Create tests, publish them and see how students perform.</p></section><div class="al"><div class="side">${tabs.map(t=>`<button class="${AT===t[0]||(AT==="edit"&&t[0]==="tests")?"on":""}" onclick="AT='${t[0]}';ED=null;render()">${t[1]}</button>`).join("")}</div><div>${b}</div></div>`}
-function resTable(at){return `<div class="tw"><table><thead><tr><th>STUDENT</th><th>CLASS</th><th>CITY</th><th>TEST</th><th>SCORE</th><th>ACCURACY</th><th>TIME</th><th>DATE</th></tr></thead><tbody>${at.map(a=>`<tr><td><b>${esc(a.name)}</b></td><td>${esc(a.cls)}</td><td>${esc(a.city)}</td><td>${esc(tname(a.tid))}</td><td>${a.score} / ${a.max}</td><td>${acc(a)}%</td><td>${mmss(a.secs||0)}</td><td>${fd(a.date)}</td></tr>`).join("")||'<tr><td colspan="8" class="empty">No attempts yet.</td></tr>'}</tbody></table></div>`}
-function exportCSV(){const at=DB.attempts.filter(a=>RF==="all"||a.tid===RF),q=v=>{let s=String(v==null?"":v);if(typeof v==="string"&&/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
- const rows=[["Student","Class","City","Test","Score","Max","Correct","Wrong","Skipped","Time","Date"],...at.map(a=>[a.name,a.cls,a.city,tname(a.tid),a.score,a.max,a.c,a.w,a.s,mmss(a.secs||0),new Date(a.date).toISOString().slice(0,10)])];
- const blob=new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\n")],{type:"text/csv;charset=utf-8"}),l=document.createElement("a");
- l.href=URL.createObjectURL(blob);l.download="omnicademy-results.csv";document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(l.href),1500);toast("CSV downloaded")}
-const blankQ=()=>({q:"",o:["","","",""],a:0});
-function newTest(){ED={title:"",subject:"Maths",exam:"Super 100",cls:"10",dur:30,pos:4,neg:1,pub:false,qs:[blankQ()]};AT="edit";render()}
-function editTest(id){ED=JSON.parse(JSON.stringify(DB.tests.find(t=>t.id===id)));AT="edit";render()}
-function editor(){return `<div class="hd"><h2>${ED.id?"Edit test":"Create test"}</h2></div><div class="card" style="margin-top:14px"><label>Test title</label><input value="${esc(ED.title)}" oninput="ED.title=this.value" placeholder="e.g. Haryana Super 100 – Mock 3"><div class="f2"><div><label>Subject</label><input value="${esc(ED.subject)}" oninput="ED.subject=this.value"></div><div><label>Exam</label><select onchange="ED.exam=this.value">${["Super 100","Mission Buniyaad"].map(x=>`<option ${ED.exam===x?"selected":""}>${x}</option>`).join("")}</select></div><div><label>Class</label><input value="${esc(ED.cls)}" oninput="ED.cls=this.value"></div><div><label>Duration (minutes)</label><input type="number" min="1" value="${ED.dur}" oninput="ED.dur=+this.value"></div><div><label>Marks per correct answer</label><input type="number" step="0.25" value="${ED.pos}" oninput="ED.pos=+this.value"></div><div><label>Negative marks per wrong answer</label><input type="number" step="0.25" min="0" value="${ED.neg}" oninput="ED.neg=+this.value"></div></div><label><input type="checkbox" style="width:auto" ${ED.pub?"checked":""} onchange="ED.pub=this.checked"> Publish for students</label></div>
- <h2 class="big" style="font-size:22px;margin-top:24px">Questions (${ED.qs.length})</h2>${ED.qs.map((q,i)=>`<div class="qb"><div style="display:flex;justify-content:space-between"><b>Question ${i+1}</b><button class="btn o sm" onclick="ED.qs.splice(${i},1);render()">Remove</button></div><textarea rows="2" oninput="ED.qs[${i}].q=this.value" placeholder="Type the question">${esc(q.q)}</textarea>${q.o.map((o,j)=>`<div class="qo"><input type="radio" name="r${i}" ${q.a===j?"checked":""} onchange="ED.qs[${i}].a=${j}" title="Correct answer"><input value="${esc(o)}" oninput="ED.qs[${i}].o[${j}]=this.value" placeholder="Option ${"ABCD"[j]}"></div>`).join("")}<small class="mut">Select the circle next to the correct option.</small></div>`).join("")}<div class="cta"><button class="btn o" onclick="ED.qs.push(blankQ());render()">+ Add question</button><button class="btn p" onclick="saveTest()">Save test</button></div>`}
-function fail(e){console.error(e);toast(e&&e.code==="permission-denied"?"Not allowed. Make sure you are signed in as admin.":"Something went wrong. Please try again.")}
-const catOf=t=>({title:t.title,subject:t.subject,exam:t.exam,cls:t.cls,dur:t.dur,pos:t.pos,neg:t.neg,qn:t.qs.length,pub:!!t.pub});
-async function persistTest(t){const id=t.id||fb.doc(C("tests")).id,d={title:t.title.trim(),subject:t.subject.trim(),exam:t.exam,cls:String(t.cls).trim(),dur:t.dur,pos:t.pos,neg:t.neg,pub:!!t.pub,qs:t.qs};
- const b=fb.writeBatch(db);b.set(fb.doc(db,"tests",id),Object.assign({},d,{updatedAt:fb.serverTimestamp()}));b.set(fb.doc(db,"catalog",id),catOf(d));await b.commit();
- const k=DB.tests.findIndex(x=>x.id===id),n=Object.assign({},d,{id});if(k>=0)DB.tests[k]=n;else DB.tests.push(n)}
-async function saveTest(){if(!ED.title.trim())return toast("Add a test title");if(ED.title.length>120||ED.subject.length>40||String(ED.cls).length>3)return toast("Title, subject or class is too long");
- if(!ED.qs.length)return toast("Add at least one question");if(ED.qs.length>200)return toast("A test can have at most 200 questions");
- if(![ED.dur,ED.pos,ED.neg].every(Number.isFinite)||ED.dur<1||ED.dur>300||ED.pos<0||ED.pos>20||ED.neg<0||ED.neg>20)return toast("Check duration and marks (duration 1 to 300 minutes, marks 0 to 20)");
- for(const q of ED.qs)if(!q.q.trim()||q.o.some(o=>!o.trim()))return toast("Fill every question and all four options");
- ED.qs=ED.qs.map(q=>({q:q.q.trim(),o:q.o.map(o=>o.trim()),a:q.a}));
- try{await persistTest(ED);ED=null;AT="tests";render();toast("Test saved")}catch(e){fail(e)}}
-async function togglePub(id){const t=DB.tests.find(x=>x.id===id),np=!t.pub;try{await persistTest(Object.assign({},t,{pub:np}));render();toast(np?"Published":"Moved to draft")}catch(e){fail(e)}}
-function delTest(id){modal(`<h3>Delete this test?</h3><p>Students’ past results stay, but the test can’t be taken again.</p><div class="cta"><button class="btn bad" onclick="doDel('${id}')">Delete test</button><button class="btn o" onclick="modal()">Cancel</button></div>`)}
-async function doDel(id){try{const b=fb.writeBatch(db);b.delete(fb.doc(db,"tests",id));b.delete(fb.doc(db,"catalog",id));await b.commit();DB.tests=DB.tests.filter(t=>t.id!==id);modal();render();toast("Test deleted")}catch(e){fail(e)}}
-
-
-/* ROUTER */
-function render(){if(!READY){app.innerHTML='<div class="empty">Loading…</div>';return}
- let v=(location.hash||"#home").slice(1);
- if(!["home","dashboard","test","result","admin"].includes(v))v="home";
- if(["dashboard","test","result"].includes(v)&&!ME)v="home";
- if(v==="admin"&&(!ME||ME.role!=="admin"))v=ME?"dashboard":"home";
- if(v==="dashboard"&&ME&&ME.role==="admin")v="admin";
- if((v==="test"&&!RUN)||(v==="result"&&!LAST))v=ME?(ME.role==="admin"?"admin":"dashboard"):"home";
- nav();app.innerHTML=({home,dashboard,admin,test,result}[v])();
- if(v==="test")tick();
- if(ME&&ME.role==="student"&&(!ME.cls||!ME.city)&&!$("#modal").innerHTML)onboard();
- countUp();if(render.h!==location.hash){window.scrollTo(0,0);render.h=location.hash}}
-window.addEventListener("hashchange",render);
-boot();
-// Parses questions in this format (EN and HI are both optional, but at least one is needed):
-// Q1 | Topic: Average | Correct: B
-// EN: question in English
-// HI: प्रश्न हिंदी में
-// A) ...
-// B) ...
-// C) ...
-// D) ...
-// Explanation:
-// Step 1: ...
-
-const HDR = /^\s*Q\s*(\d+)\s*[|｜]\s*(?:Topic\s*:\s*([^|｜]*?)\s*[|｜]\s*)?Correct\s*:\s*([A-Da-d])\s*$/i;
-const EN = /^\s*EN\s*:\s*(.*)$/i;
-const HI = /^\s*HI\s*:\s*(.*)$/i;
-const OPT = /^\s*([A-Da-d])\s*[).:]\s*(.*)$/;
-const EXP = /^\s*Explanation\s*:\s*(.*)$/i;
-
-export function parseQuestionText(raw) {
-  const text = String(raw).normalize('NFC').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-  const items = [], errors = [], seen = new Set();
-  let cur = null, field = null;
-
-  const flush = () => {
-    if (!cur) return;
-    const probs = [];
-    if (!cur.en.trim() && !cur.hi.trim()) probs.push('EN ya HI mein sawal nahi mila');
-    const opts = ['A', 'B', 'C', 'D'].map(L => (cur.opts[L] || '').trim());
-    if (opts.some(o => !o)) probs.push('A, B, C, D chaaron options chahiye');
-    if (cur.correct < 0) probs.push('Correct: A/B/C/D nahi mila');
-    if (seen.has(cur.n)) probs.push('yeh Q number pehle se hai');
-    seen.add(cur.n);
-    if (probs.length) errors.push({ n: cur.n, msg: probs.join('; ') });
-    else items.push({
-      n: cur.n, topic: (cur.topic || '').trim(),
-      en: cur.en.trim(), hi: cur.hi.trim(), o: opts,
-      a: cur.correct, e: cur.exp.trim()
-    });
-    cur = null; field = null;
-  };
-
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue;
-    let m;
-    if ((m = line.match(HDR))) {
-      flush();
-      cur = { n: +m[1], topic: m[2] || '', correct: 'ABCD'.indexOf(m[3].toUpperCase()),
-              en: '', hi: '', opts: {}, exp: '' };
-      field = 'en';
-      continue;
-    }
-    if (!cur) continue;
-    if ((m = line.match(EN))) { field = 'en'; cur.en = m[1]; continue; }
-    if ((m = line.match(HI))) { field = 'hi'; cur.hi = m[1]; continue; }
-    if ((m = line.match(EXP))) { field = 'exp'; cur.exp = m[1]; continue; }
-    if (field !== 'exp' && (m = line.match(OPT))) {
-      field = 'opt' + m[1].toUpperCase();
-      cur.opts[m[1].toUpperCase()] = m[2];
-      continue;
-    }
-    // continuation of the previous field (long lines wrapped in the file)
-    const add = s => (s ? s + ' ' : '') + line.trim();
-    if (field === 'en') cur.en = add(cur.en);
-    else if (field === 'hi') cur.hi = add(cur.hi);
-    else if (field === 'exp') cur.exp = add(cur.exp);
-    else if (field && field.startsWith('opt')) { const L = field.slice(3); cur.opts[L] = add(cur.opts[L]); }
-  }
-  flush();
-  return { items, errors };
-}
-
-// Text-based PDFs only (not scanned images). Loads pdf.js from cdnjs.
-const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-async function loadPdfJs() {
-  if (window.pdfjsLib) return;
-  await new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = PDFJS; s.onload = res; s.onerror = () => rej(new Error('pdf.js load failed'));
-    document.head.appendChild(s);
-  });
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS.replace('pdf.min.js', 'pdf.worker.min.js');
-}
-export async function pdfToText(file) {
-  await loadPdfJs();
-  const doc = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-  let out = '';
-  for (let p = 1; p <= doc.numPages; p++) {
-    const c = await (await doc.getPage(p)).getTextContent();
-    for (const it of c.items) out += it.str + (it.hasEOL ? '\n' : ' ');
-    out += '\n';
-  }
-  return out;
-}
-
-// Reads a .txt file or a PDF and returns { items, errors }.
-export async function readImportFile(file) {
-  const text = /\.pdf$/i.test(file.name) ? await pdfToText(file) : await file.text();
-  return parseQuestionText(text);
-}
-
-const el = (tag, cls, txt) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (txt != null) e.textContent = txt;
-  return e;
-};
-
-// Shows the preview. onSave receives the valid questions only.
-export function openImportPreview({ items, errors }, onSave) {
-  const ov = el('div', 'ov'), box = el('div', 'mb');
-  box.style.maxWidth = '680px';
-  box.style.maxHeight = '88vh';
-  box.style.overflow = 'auto';
-  ov.appendChild(box);
-  box.appendChild(el('h3', '', `Preview: ${items.length} sawal ready`));
-  box.appendChild(el('p', 'mut', errors.length ? `${errors.length} sawal mein galti hai, woh save nahi honge.` : 'Sab sawal theek hain.'));
-
-  for (const e of errors) {
-    const r = el('div', 'card', `Q${e.n}: ${e.msg}`);
-    r.style.borderColor = 'var(--bad)';
-    r.style.margin = '10px 0';
-    box.appendChild(r);
-  }
-  for (const q of items) {
-    const c = el('div', 'qb');
-    c.appendChild(el('div', 'qh', `Q${q.n}${q.topic ? ' · ' + q.topic : ''}`));
-    c.appendChild(el('div', 'qtext', q.en || q.hi));
-    if (q.en && q.hi) c.appendChild(el('div', 'qhi', q.hi));
-    q.o.forEach((o, i) => {
-      const r = el('div', 'opt' + (i === q.a ? ' right' : ''));
-      r.appendChild(el('b', '', 'ABCD'[i]));
-      r.appendChild(el('span', '', o));
-      c.appendChild(r);
-    });
-    if (q.e) c.appendChild(el('div', 'expl', q.e));
-    box.appendChild(c);
-  }
-
-  const row = el('div', 'hd');
-  row.style.marginTop = '16px';
-  const cancel = el('button', 'btn o', 'Cancel');
-  const save = el('button', 'btn', `Save ${items.length} sawal`);
-  save.disabled = items.length === 0;
-  cancel.onclick = () => ov.remove();
-  save.onclick = () => { onSave(items); ov.remove(); };
-  row.append(cancel, save);
-  box.appendChild(row);
-  document.body.appendChild(ov);
-}
+ if(AT==="students")b=`<div class="hd"><h2>Students</h2></div><div class="tw" style="margin-top:14px"><table><thead><tr><th>NAME</th><th>EMAIL</th><th>CLASS</th><th>CITY</th><th>TESTS TAKEN</th><th>AVG ACCURACY</th></tr></thead>
