@@ -186,3 +186,151 @@ function render(){if(!READY){app.innerHTML='<div class="empty">Loading…</div>'
  countUp();if(render.h!==location.hash){window.scrollTo(0,0);render.h=location.hash}}
 window.addEventListener("hashchange",render);
 boot();
+// Parses questions in this format (EN and HI are both optional, but at least one is needed):
+// Q1 | Topic: Average | Correct: B
+// EN: question in English
+// HI: प्रश्न हिंदी में
+// A) ...
+// B) ...
+// C) ...
+// D) ...
+// Explanation:
+// Step 1: ...
+
+const HDR = /^\s*Q\s*(\d+)\s*[|｜]\s*(?:Topic\s*:\s*([^|｜]*?)\s*[|｜]\s*)?Correct\s*:\s*([A-Da-d])\s*$/i;
+const EN = /^\s*EN\s*:\s*(.*)$/i;
+const HI = /^\s*HI\s*:\s*(.*)$/i;
+const OPT = /^\s*([A-Da-d])\s*[).:]\s*(.*)$/;
+const EXP = /^\s*Explanation\s*:\s*(.*)$/i;
+
+export function parseQuestionText(raw) {
+  const text = String(raw).normalize('NFC').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const items = [], errors = [], seen = new Set();
+  let cur = null, field = null;
+
+  const flush = () => {
+    if (!cur) return;
+    const probs = [];
+    if (!cur.en.trim() && !cur.hi.trim()) probs.push('EN ya HI mein sawal nahi mila');
+    const opts = ['A', 'B', 'C', 'D'].map(L => (cur.opts[L] || '').trim());
+    if (opts.some(o => !o)) probs.push('A, B, C, D chaaron options chahiye');
+    if (cur.correct < 0) probs.push('Correct: A/B/C/D nahi mila');
+    if (seen.has(cur.n)) probs.push('yeh Q number pehle se hai');
+    seen.add(cur.n);
+    if (probs.length) errors.push({ n: cur.n, msg: probs.join('; ') });
+    else items.push({
+      n: cur.n, topic: (cur.topic || '').trim(),
+      en: cur.en.trim(), hi: cur.hi.trim(), o: opts,
+      a: cur.correct, e: cur.exp.trim()
+    });
+    cur = null; field = null;
+  };
+
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    let m;
+    if ((m = line.match(HDR))) {
+      flush();
+      cur = { n: +m[1], topic: m[2] || '', correct: 'ABCD'.indexOf(m[3].toUpperCase()),
+              en: '', hi: '', opts: {}, exp: '' };
+      field = 'en';
+      continue;
+    }
+    if (!cur) continue;
+    if ((m = line.match(EN))) { field = 'en'; cur.en = m[1]; continue; }
+    if ((m = line.match(HI))) { field = 'hi'; cur.hi = m[1]; continue; }
+    if ((m = line.match(EXP))) { field = 'exp'; cur.exp = m[1]; continue; }
+    if (field !== 'exp' && (m = line.match(OPT))) {
+      field = 'opt' + m[1].toUpperCase();
+      cur.opts[m[1].toUpperCase()] = m[2];
+      continue;
+    }
+    // continuation of the previous field (long lines wrapped in the file)
+    const add = s => (s ? s + ' ' : '') + line.trim();
+    if (field === 'en') cur.en = add(cur.en);
+    else if (field === 'hi') cur.hi = add(cur.hi);
+    else if (field === 'exp') cur.exp = add(cur.exp);
+    else if (field && field.startsWith('opt')) { const L = field.slice(3); cur.opts[L] = add(cur.opts[L]); }
+  }
+  flush();
+  return { items, errors };
+}
+
+// Text-based PDFs only (not scanned images). Loads pdf.js from cdnjs.
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+async function loadPdfJs() {
+  if (window.pdfjsLib) return;
+  await new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = PDFJS; s.onload = res; s.onerror = () => rej(new Error('pdf.js load failed'));
+    document.head.appendChild(s);
+  });
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS.replace('pdf.min.js', 'pdf.worker.min.js');
+}
+export async function pdfToText(file) {
+  await loadPdfJs();
+  const doc = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  let out = '';
+  for (let p = 1; p <= doc.numPages; p++) {
+    const c = await (await doc.getPage(p)).getTextContent();
+    for (const it of c.items) out += it.str + (it.hasEOL ? '\n' : ' ');
+    out += '\n';
+  }
+  return out;
+}
+
+// Reads a .txt file or a PDF and returns { items, errors }.
+export async function readImportFile(file) {
+  const text = /\.pdf$/i.test(file.name) ? await pdfToText(file) : await file.text();
+  return parseQuestionText(text);
+}
+
+const el = (tag, cls, txt) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt != null) e.textContent = txt;
+  return e;
+};
+
+// Shows the preview. onSave receives the valid questions only.
+export function openImportPreview({ items, errors }, onSave) {
+  const ov = el('div', 'ov'), box = el('div', 'mb');
+  box.style.maxWidth = '680px';
+  box.style.maxHeight = '88vh';
+  box.style.overflow = 'auto';
+  ov.appendChild(box);
+  box.appendChild(el('h3', '', `Preview: ${items.length} sawal ready`));
+  box.appendChild(el('p', 'mut', errors.length ? `${errors.length} sawal mein galti hai, woh save nahi honge.` : 'Sab sawal theek hain.'));
+
+  for (const e of errors) {
+    const r = el('div', 'card', `Q${e.n}: ${e.msg}`);
+    r.style.borderColor = 'var(--bad)';
+    r.style.margin = '10px 0';
+    box.appendChild(r);
+  }
+  for (const q of items) {
+    const c = el('div', 'qb');
+    c.appendChild(el('div', 'qh', `Q${q.n}${q.topic ? ' · ' + q.topic : ''}`));
+    c.appendChild(el('div', 'qtext', q.en || q.hi));
+    if (q.en && q.hi) c.appendChild(el('div', 'qhi', q.hi));
+    q.o.forEach((o, i) => {
+      const r = el('div', 'opt' + (i === q.a ? ' right' : ''));
+      r.appendChild(el('b', '', 'ABCD'[i]));
+      r.appendChild(el('span', '', o));
+      c.appendChild(r);
+    });
+    if (q.e) c.appendChild(el('div', 'expl', q.e));
+    box.appendChild(c);
+  }
+
+  const row = el('div', 'hd');
+  row.style.marginTop = '16px';
+  const cancel = el('button', 'btn o', 'Cancel');
+  const save = el('button', 'btn', `Save ${items.length} sawal`);
+  save.disabled = items.length === 0;
+  cancel.onclick = () => ov.remove();
+  save.onclick = () => { onSave(items); ov.remove(); };
+  row.append(cancel, save);
+  box.appendChild(row);
+  document.body.appendChild(ov);
+}
